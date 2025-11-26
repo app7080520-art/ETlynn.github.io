@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>毛利率計算機</title>
+    <!-- 載入 Tailwind CSS CDN，確保樣式可以獨立運行 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 設定字體為 Inter (用於數字和英文) 和 Noto Sans TC (用於中文) */
+        body {
+            font-family: 'Inter', 'Noto Sans TC', sans-serif;
+            background-color: #f7f9fb;
+        }
+        /* 自定義 Tailwind 設定 */
+        .tab-active {
+            border-bottom: 3px solid #3b82f6;
+            color: #1d4ed8;
+            font-weight: 600;
+        }
+        /* 確保輸入框在觸控設備上有足夠的點擊空間 */
+        input[type="number"] {
+            -moz-appearance: textfield;
+        }
+        input::-webkit-outer-spin-button,
+        input::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+    </style>
+</head>
+<body class="p-4 flex items-center justify-center min-h-screen">
+
+    <div id="app" class="w-full max-w-md bg-white shadow-2xl rounded-xl p-6 md:p-8">
+
+        <h1 class="text-3xl font-bold text-gray-800 mb-6 text-center">💰 毛利率分析工具</h1>
+        <p class="text-gray-500 mb-8 text-center text-sm">精準掌握您的定價策略</p>
+
+        <!-- 模式切換標籤 -->
+        <div class="flex border-b mb-6">
+            <button id="tab-calc" onclick="switchMode('calculate')" 
+                    class="flex-1 py-3 text-center text-gray-600 transition duration-150 tab-active">
+                計算毛利率 (A/B)
+            </button>
+            <button id="tab-price" onclick="switchMode('price')" 
+                    class="flex-1 py-3 text-center text-gray-600 transition duration-150">
+                反推售價 (A/C)
+            </button>
+        </div>
+
+        <!-- 內容區域 -->
+        <div id="calculator-content">
+            <!-- 模式一: 計算毛利率 (Cost & Price -> Margin) -->
+            <div id="mode-calculate" class="space-y-6">
+                <div class="input-group">
+                    <label for="calc-cost" class="block text-sm font-medium text-gray-700 mb-1">
+                        成本 (Cost, \$)
+                    </label>
+                    <input type="number" id="calc-cost" placeholder="進貨或生產成本" 
+                           class="w-full p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 text-lg"
+                           oninput="calculateMargin()">
+                </div>
+
+                <div class="input-group">
+                    <label for="calc-price" class="block text-sm font-medium text-gray-700 mb-1">
+                        實際售價 (Price, \$)
+                    </label>
+                    <input type="number" id="calc-price" placeholder="最終販售價格" 
+                           class="w-full p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 text-lg"
+                           oninput="calculateMargin()">
+                </div>
+            </div>
+
+            <!-- 模式二: 反推售價 (Cost & Margin -> Price) -->
+            <div id="mode-price" class="space-y-6 hidden">
+                <div class="input-group">
+                    <label for="price-cost" class="block text-sm font-medium text-gray-700 mb-1">
+                        成本 (Cost, \$)
+                    </label>
+                    <input type="number" id="price-cost" placeholder="進貨或生產成本" 
+                           class="w-full p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 text-lg"
+                           oninput="calculatePrice()">
+                </div>
+
+                <div class="input-group">
+                    <label for="price-margin" class="block text-sm font-medium text-gray-700 mb-1">
+                        目標毛利率 (%)
+                    </label>
+                    <input type="number" id="price-margin" placeholder="輸入目標百分比 (e.g., 30)" 
+                           class="w-full p-3 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 text-lg"
+                           oninput="calculatePrice()">
+                </div>
+            </div>
+
+        </div>
+
+        <!-- 結果顯示區 -->
+        <div id="results" class="mt-8 p-4 md:p-6 bg-blue-50 border border-blue-200 rounded-xl shadow-inner">
+            <h3 class="text-xl font-semibold text-blue-800 mb-3">計算結果</h3>
+            <div id="margin-output" class="space-y-2 text-gray-700">
+                <!-- 結果將由 JavaScript 填充 -->
+                <p>請輸入數值以開始計算。</p>
+            </div>
+        </div>
+        
+    </div>
+
+    <script>
+        // 全局變數用於追蹤當前模式
+        let currentMode = 'calculate'; 
+
+        /**
+         * 切換計算機模式 (計算毛利率 / 反推售價)
+         * @param {string} mode - 'calculate' or 'price'
+         */
+        function switchMode(mode) {
+            currentMode = mode;
+
+            // 處理標籤樣式
+            document.getElementById('tab-calc').classList.remove('tab-active');
+            document.getElementById('tab-price').classList.remove('tab-active');
+            document.getElementById(`tab-${mode}`).classList.add('tab-active');
+
+            // 處理內容顯示
+            document.getElementById('mode-calculate').classList.add('hidden');
+            document.getElementById('mode-price').classList.add('hidden');
+            document.getElementById(`mode-${mode}`).classList.remove('hidden');
+
+            // 清除結果並重新計算 (如果有輸入值)
+            clearResults();
+            if (mode === 'calculate') {
+                calculateMargin();
+            } else {
+                calculatePrice();
+            }
+        }
+
+        /**
+         * 清空結果顯示區
+         */
+        function clearResults() {
+            document.getElementById('margin-output').innerHTML = '<p>請輸入數值以開始計算。</p>';
+        }
+
+
+        /**
+         * 模式一: 根據成本和售價，計算毛利率
+         */
+        function calculateMargin() {
+            if (currentMode !== 'calculate') return; // 確保只在正確模式下執行
+
+            const cost = parseFloat(document.getElementById('calc-cost').value);
+            const price = parseFloat(document.getElementById('calc-price').value);
+            const outputDiv = document.getElementById('margin-output');
+
+            // 檢查是否為有效輸入
+            if (isNaN(cost) || isNaN(price) || price === 0) {
+                if (price === 0 && !isNaN(cost)) {
+                     outputDiv.innerHTML = '<p class="text-red-600">售價不能為零 (無法計算毛利率)。</p>';
+                } else {
+                     outputDiv.innerHTML = '<p class="text-red-600">請輸入有效的成本和售價。</p>';
+                }
+                return;
+            }
+            
+            // 核心公式：毛利 = 售價 - 成本
+            const grossProfit = price - cost;
+            
+            // 核心公式：毛利率 = (售價 - 成本) / 售價
+            const grossMarginRate = (grossProfit / price) * 100;
+
+            let resultHtml = `
+                <p><strong>銷售價格：</strong> <span class="text-blue-600 font-bold">$${price.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span></p>
+                <p><strong>商品成本：</strong> <span class="text-gray-600 font-bold">$${cost.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span></p>
+                <p><strong>毛利額 (利潤)：</strong> <span class="text-green-600 font-bold text-xl">$${grossProfit.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span></p>
+                <p class="text-2xl font-extrabold mt-4">
+                    毛利率：
+                    <span class="${grossMarginRate < 0 ? 'text-red-600' : 'text-green-600'}">
+                        ${grossMarginRate.toFixed(2)}%
+                    </span>
+                </p>
+            `;
+
+            if (grossMarginRate < 0) {
+                resultHtml += '<p class="text-red-600 mt-2">❗ 警告：售價低於成本，請注意虧損。</p>';
+            } else if (grossMarginRate === 0) {
+                resultHtml += '<p class="text-yellow-600 mt-2">⚠ 平衡點：售價與成本相同，毛利為零。</p>';
+            }
+
+            outputDiv.innerHTML = resultHtml;
+        }
+
+        /**
+         * 模式二: 根據成本和目標毛利率，反推所需售價
+         */
+        function calculatePrice() {
+            if (currentMode !== 'price') return; // 確保只在正確模式下執行
+
+            const cost = parseFloat(document.getElementById('price-cost').value);
+            const marginRate = parseFloat(document.getElementById('price-margin').value);
+            const outputDiv = document.getElementById('margin-output');
+
+            if (isNaN(cost) || isNaN(marginRate) || cost <= 0) {
+                outputDiv.innerHTML = '<p class="text-red-600">請輸入有效的成本 (需大於 0) 和目標毛利率。</p>';
+                return;
+            }
+            
+            const targetMargin = marginRate / 100; // 轉換為小數
+            
+            if (targetMargin >= 1) {
+                outputDiv.innerHTML = '<p class="text-red-600">目標毛利率不可等於或大於 100% (除非成本為零)。</p>';
+                return;
+            }
+            if (targetMargin < 0) {
+                outputDiv.innerHTML = '<p class="text-red-600">目標毛利率不可為負數。</p>';
+                return;
+            }
+
+            // 核心公式：建議售價 = 成本 / (1 - 目標毛利率)
+            const requiredPrice = cost / (1 - targetMargin);
+            const expectedProfit = requiredPrice - cost;
+
+            let resultHtml = `
+                <p><strong>商品成本：</strong> <span class="text-gray-600 font-bold">$${cost.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span></p>
+                <p><strong>目標毛利率：</strong> <span class="text-blue-600 font-bold text-xl">${marginRate.toFixed(2)}%</span></p>
+                <p><strong>預期毛利額：</strong> <span class="text-green-600 font-bold text-xl">$${expectedProfit.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span></p>
+                <p class="text-2xl font-extrabold mt-4">
+                    建議售價：
+                    <span class="text-blue-600">
+                        $${requiredPrice.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                    </span>
+                </p>
+                <p class="text-xs text-gray-500 mt-2">
+                    (這是達成目標毛利率所需的最低售價)
+                </p>
+            `;
+
+            outputDiv.innerHTML = resultHtml;
+        }
+
+        // 頁面加載後，初始化並執行一次計算
+        document.addEventListener('DOMContentLoaded', () => {
+            switchMode('calculate');
+        });
+    </script>
+
+</body>
+</html>
